@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Single-File Baseball Game</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+
+        :root {
+            --pitch-color: #4CAF50; /* Green Field */
+            --dirt-color: #A0522D; /* Brown Dirt */
+            --base-color: #FFFFFF;
+            --home-color: #333333;
+            --primary-color: #CC0000; /* Red for action */
+            --secondary-color: #0000CC; /* Blue for info */
+            --text-color: #FFFFFF;
+            --shadow-light: 0 4px 6px rgba(0, 0, 0, 0.2);
+            --shadow-deep: 0 8px 12px rgba(0, 0, 0, 0.4);
+            --font-display: 'Inter', sans-serif;
+        }
+
+        body {
+            font-family: var(--font-display);
+            background-color: #1a1a1a;
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            flex-direction: column;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 900px;
+            background: #2c2c2c;
+            border-radius: 12px;
+            box-shadow: var(--shadow-deep);
+            padding: 20px;
+            display: grid;
+            gap: 20px;
+            grid-template-rows: auto auto 1fr auto;
+            min-height: 70vh;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            text-align: center;
+            margin: 0 0 10px 0;
+            font-size: 2.5rem;
+            text-shadow: 2px 2px #000;
+        }
+
+        /* Scoreboard Styling */
+        #scoreboard {
+            display: flex;
+            justify-content: space-between;
+            background: #3a3a3a;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: var(--shadow-light);
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .score-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0 15px;
+            border-right: 1px solid #555;
+        }
+
+        .score-box:last-child {
+            border-right: none;
+        }
+
+        .score-label {
+            font-weight: 400;
+            font-size: 0.8rem;
+            color: #ccc;
+            margin-bottom: 5px;
+        }
+
+        #inning-display {
+            background-color: var(--secondary-color);
+            color: var(--text-color);
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+
+        /* Canvas and Field Area */
+        #game-canvas {
+            background-color: var(--pitch-color);
+            border-radius: 8px;
+            border: 4px solid var(--dirt-color);
+            width: 100%;
+            height: 300px; /* Fixed height for pitch visual */
+            box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.5);
+            margin-bottom: 10px;
+            touch-action: manipulation; /* Prevent mobile gestures interference */
+        }
+
+        /* Control Panel */
+        #controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+        }
+
+        #count-display {
+            display: flex;
+            gap: 20px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            padding: 10px 0;
+        }
+
+        .count-item span {
+            color: var(--primary-color);
+            font-size: 1.5rem;
+        }
+
+        .control-button {
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: var(--shadow-light);
+            width: 100%;
+            max-width: 300px;
+        }
+
+        #pitch-button {
+            background-color: var(--secondary-color);
+            color: var(--text-color);
+        }
+
+        #swing-button {
+            background-color: var(--primary-color);
+            color: var(--text-color);
+        }
+
+        .control-button:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-deep);
+            opacity: 0.9;
+        }
+
+        .control-button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            opacity: 0.7;
+        }
+
+        /* Runner Display (Diamond) */
+        #diamond-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            padding-bottom: 30px; /* Space for Outs */
+        }
+
+        #diamond {
+            width: 100px;
+            height: 100px;
+            background-color: var(--dirt-color);
+            transform: rotate(45deg);
+            border-radius: 4px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+
+        .base {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: var(--base-color);
+            border: 2px solid var(--home-color);
+            border-radius: 4px;
+            transform: rotate(-45deg);
+            transition: background-color 0.3s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: 900;
+            color: var(--home-color);
+        }
+
+        .base[data-has-runner="true"] {
+            background-color: var(--primary-color);
+            color: var(--text-color);
+        }
+
+        /* 1st, 2nd, 3rd base positions (relative to 100x100 diamond) */
+        #base-1 { top: 75px; left: 75px; }
+        #base-2 { top: -10px; left: 35px; }
+        #base-3 { top: 75px; left: -5px; }
+        #home-plate {
+            position: absolute;
+            bottom: 0px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 30px;
+            background-color: var(--home-color);
+            clip-path: polygon(50% 0%, 100% 50%, 80% 100%, 20% 100%, 0% 50%);
+            border-radius: 2px;
+        }
+
+        #message-box {
+            text-align: center;
+            min-height: 25px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #ffcc00; /* Yellow/Gold for messages */
+            transition: color 0.3s;
+        }
+
+        #outs-display {
+            text-align: center;
+            font-size: 1.2rem;
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            padding-top: 10px;
+        }
+
+        .out-marker {
+            display: inline-block;
+            width: 15px;
+            height: 15px;
+            margin: 0 5px;
+            background-color: #555;
+            border-radius: 50%;
+            transition: background-color 0.3s;
+        }
+
+        .out-marker.out {
+            background-color: var(--primary-color);
+        }
+
+        /* Media Queries for smaller screens */
+        @media (max-width: 600px) {
+            #game-container {
+                padding: 15px;
+                gap: 15px;
+            }
+            h1 {
+                font-size: 1.8rem;
+            }
+            .score-box {
+                padding: 0 8px;
+            }
+            .control-button {
+                padding: 10px 20px;
+                font-size: 1rem;
+            }
+            #count-display {
+                gap: 10px;
+                font-size: 1rem;
+            }
+            .count-item span {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>Single-File Baseball</h1>
+
+        <!-- Scoreboard -->
+        <div id="scoreboard">
+            <div class="score-box">
+                <div class="score-label">TEAM</div>
+                <div id="team-name">HOME</div>
+            </div>
+            <div class="score-box">
+                <div class="score-label">OPP</div>
+                <div id="opponent-score">0</div>
+            </div>
+            <div class="score-box">
+                <div class="score-label">INN</div>
+                <div id="inning-display">T1</div>
+            </div>
+            <div class="score-box" style="border-right: none;">
+                <div class="score-label">RUNS</div>
+                <div id="home-score">0</div>
+            </div>
+        </div>
+
+        <!-- Diamond/Runners Display -->
+        <div id="diamond-container">
+            <div id="diamond">
+                <div id="base-1" class="base" data-base="1" data-has-runner="false"></div>
+                <div id="base-2" class="base" data-base="2" data-has-runner="false"></div>
+                <div id="base-3" class="base" data-base="3" data-has-runner="false"></div>
+                <div id="home-plate"></div>
+            </div>
+            <div id="outs-display">
+                OUTS: <span id="out-0" class="out-marker"></span>
+                <span id="out-1" class="out-marker"></span>
+            </div>
+        </div>
+
+
+        <!-- Pitch/Batting Visualization Canvas -->
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Controls and Count -->
+        <div id="controls">
+            <div id="message-box">Click PITCH!</div>
+
+            <div id="count-display">
+                <div class="count-item">BALLS: <span id="balls-count">0</span></div>
+                <div class="count-item">STRIKES: <span id="strikes-count">0</span></div>
+            </div>
+
+            <button id="pitch-button" class="control-button" onclick="handlePitch()">PITCH</button>
+            <button id="swing-button" class="control-button" onclick="handleSwing()" disabled>SWING NOW!</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Setup Constants ---
+        const INNINGS_PER_GAME = 9;
+        const MAX_STRIKES = 3;
+        const MAX_BALLS = 4;
+        const MAX_OUTS = 3;
+        const PITCH_DURATION_MS = 1500; // Time for the ball to reach the plate
+        const PERFECT_SWING_WINDOW_MS = 150; // Window around the ideal time
+        const BALL_SPEED_FACTOR = 0.5; // How much speed affects timing window (not used, simplifying)
+
+        // --- Game State Variables ---
+        let gameState = {
+            homeScore: 0,
+            awayScore: 0,
+            inning: 1,
+            isTopOfInning: true, // true: Home is batting (bottom of inning), false: Home is pitching (top of inning)
+            balls: 0,
+            strikes: 0,
+            outs: 0,
+            runners: [false, false, false], // [1st, 2nd, 3rd]
+            isPitching: false,
+            pitchStartTime: 0,
+            pitchLocation: { x: 0, y: 0 },
+            pitchSpeed: 1, // 0.8 (fast) to 1.2 (slow)
+            animationFrameId: null,
+            gameOver: false
+        };
+
+        // --- DOM Elements ---
+        const $ = (id) => document.getElementById(id);
+        const $canvas = $('game-canvas');
+        const ctx = $canvas.getContext('2d');
+        const $pitchButton = $('pitch-button');
+        const $swingButton = $('swing-button');
+        const $messageBox = $('message-box');
+        const $baseElements = {
+            1: $('base-1'),
+            2: $('base-2'),
+            3: $('base-3')
+        };
+
+        // --- Core Game Functions ---
+
+        /**
+         * Utility to display a temporary message.
+         * @param {string} msg - The message to display.
+         * @param {string} color - CSS color for the message.
+         */
+        function postMessage(msg, color = '#ffcc00') {
+            $messageBox.textContent = msg;
+            $messageBox.style.color = color;
+            setTimeout(() => {
+                $messageBox.style.color = '#ffcc00'; // Reset color
+            }, 1000);
+        }
+
+        /**
+         * Updates the UI elements based on the current game state.
+         */
+        function updateUI() {
+            // 1. Scoreboard
+            $('home-score').textContent = gameState.homeScore;
+            $('opponent-score').textContent = gameState.awayScore;
+            $('inning-display').textContent = (gameState.isTopOfInning ? 'T' : 'B') + gameState.inning;
+            $('team-name').textContent = gameState.isTopOfInning ? 'AWAY' : 'HOME';
+
+            // 2. Count
+            $('balls-count').textContent = gameState.balls;
+            $('strikes-count').textContent = gameState.strikes;
+
+            // 3. Outs
+            for (let i = 0; i < 2; i++) {
+                $(`out-${i}`).classList.toggle('out', gameState.outs > i);
+            }
+
+            // 4. Runners on Base
+            gameState.runners.forEach((hasRunner, index) => {
+                const baseIndex = index + 1;
+                $baseElements[baseIndex].setAttribute('data-has-runner', hasRunner ? 'true' : 'false');
+            });
+
+            // 5. Game Over Message
+            if (gameState.gameOver) {
+                const result = gameState.homeScore > gameState.awayScore ? 'YOU WIN!' : 'YOU LOSE!';
+                postMessage(`GAME OVER! Final Score: ${gameState.awayScore}-${gameState.homeScore}. ${result}`, '#00FF00');
+                $pitchButton.textContent = 'RESTART GAME';
+                $pitchButton.disabled = false;
+                $swingButton.disabled = true;
+            }
+        }
+
+        /**
+         * Resets the Balls and Strikes count for a new batter.
+         */
+        function resetCount() {
+            gameState.balls = 0;
+            gameState.strikes = 0;
+        }
+
+        /**
+         * Resets the state and advances to the next half-inning or inning.
+         */
+        function nextHalfInning() {
+            resetCount();
+            gameState.outs = 0;
+            gameState.runners = [false, false, false];
+
+            if (gameState.isTopOfInning) {
+                // End of Top of Inning -> Start Bottom of Inning
+                gameState.isTopOfInning = false;
+            } else {
+                // End of Bottom of Inning -> Start Top of Next Inning
+                gameState.isTopOfInning = true;
+                gameState.inning++;
+            }
+
+            if (gameState.inning > INNINGS_PER_GAME) {
+                gameState.gameOver = true;
+            }
+
+            updateUI();
+            if (!gameState.gameOver) {
+                postMessage(`Starting ${gameState.isTopOfInning ? 'Top' : 'Bottom'} of Inning ${gameState.inning}`);
+            }
+        }
+
+        /**
+         * Handles a Ball or Strike result.
+         * @param {boolean} isStrike - True if it's a strike, false for a ball.
+         */
+        function handleBallStrike(isStrike) {
+            if (isStrike) {
+                gameState.strikes++;
+                if (gameState.strikes >= MAX_STRIKES) {
+                    gameState.outs++;
+                    postMessage('STRIKE OUT!', 'red');
+                    resetCount();
+                    if (gameState.outs >= MAX_OUTS) {
+                        postMessage('THREE OUTS! SIDE RETIRED!', 'red');
+                        nextHalfInning();
+                    }
+                } else {
+                    postMessage('STRIKE!', 'orange');
+                }
+            } else {
+                gameState.balls++;
+                if (gameState.balls >= MAX_BALLS) {
+                    // Batter walks (base on balls)
+                    advanceRunners(1, true); // Advance 1 base, force walk
+                    postMessage('BALL FOUR! WALK!', 'cyan');
+                    resetCount();
+                } else {
+                    postMessage('BALL!', 'blue');
+                }
+            }
+            updateUI();
+        }
+
+        /**
+         * Handles the movement of runners after a hit or walk.
+         * @param {number} bases - Number of bases the batter/hit takes (1=Single, 2=Double, etc.).
+         * @param {boolean} isWalk - True if this is a forced walk.
+         */
+        function advanceRunners(bases, isWalk = false) {
+            let runsScored = 0;
+            let newRunners = [false, false, false];
+
+            // 1. Determine which bases are occupied (including the batter at 1st temporarily)
+            const oldBases = [isWalk, ...gameState.runners]; // Bases 0 (batter/home), 1, 2, 3
+
+            // 2. Calculate new runner positions and runs scored
+            for (let i = 3; i >= 0; i--) {
+                if (oldBases[i]) {
+                    const newBase = i + bases;
+                    if (newBase >= 4) {
+                        runsScored++; // Scored!
+                    } else {
+                        // Place runner on the new base (1, 2, or 3)
+                        newRunners[newBase - 1] = true;
+                    }
+                }
+            }
+
+            // 3. Update state
+            gameState.runners = newRunners;
+            if (gameState.isTopOfInning) {
+                gameState.awayScore += runsScored;
+            } else {
+                gameState.homeScore += runsScored;
+            }
+
+            if (runsScored > 0) {
+                postMessage(`RUN SCORED! (+${runsScored})`, '#00FF00');
+            }
+        }
+
+        /**
+         * Handles the outcome when the batter makes contact.
+         * @param {number} timingFactor - Closeness to 0 (perfect swing).
+         */
+        function handleHit(timingFactor) {
+            const absTiming = Math.abs(timingFactor);
+
+            if (absTiming < PERFECT_SWING_WINDOW_MS * 0.2) {
+                // Perfect hit: Home Run or Triple
+                const outcome = Math.random() < 0.3 ? 4 : 3;
+                postMessage(outcome === 4 ? 'HOME RUN!!!' : 'TRIPLE!', 'gold');
+                advanceRunners(outcome);
+            } else if (absTiming < PERFECT_SWING_WINDOW_MS * 0.5) {
+                // Good hit: Double or Single
+                const outcome = Math.random() < 0.5 ? 2 : 1;
+                postMessage(outcome === 2 ? 'DOUBLE!' : 'SINGLE!', 'lime');
+                advanceRunners(outcome);
+            } else if (absTiming < PERFECT_SWING_WINDOW_MS) {
+                // Okay hit: Ground Out/Fly Out
+                const isOut = Math.random() < 0.7; // 70% chance of an out
+                if (isOut) {
+                    gameState.outs++;
+                    postMessage('GROUND OUT! OUT!', 'red');
+                    if (gameState.outs >= MAX_OUTS) {
+                        postMessage('THREE OUTS! SIDE RETIRED!', 'red');
+                        nextHalfInning();
+                    }
+                } else {
+                    // A weak single or error
+                    postMessage('SAFE! SINGLE!', 'lime');
+                    advanceRunners(1);
+                }
+            } else {
+                // Late/Early contact: Foul or Strike
+                const isFoul = Math.random() < 0.7; // Most poor contact is a foul
+                if (isFoul && gameState.strikes < 2) {
+                    gameState.strikes++;
+                    postMessage('FOUL BALL!', 'orange');
+                } else {
+                    // Foul with 2 strikes, or just a whiff/ugly swing
+                    handleBallStrike(true); // Strike
+                }
+            }
+
+            resetCount();
+            updateUI();
+        }
+
+        /**
+         * Starts the pitching animation and enables the swing button.
+         */
+        function handlePitch() {
+            if (gameState.gameOver) {
+                initGame();
+                return;
+            }
+            if (gameState.isPitching) return;
+
+            // 1. Reset buttons
+            $pitchButton.disabled = true;
+            $swingButton.disabled = false;
+            postMessage('Pitch on the way... SWING!');
+
+            // 2. Set pitch state
+            gameState.isPitching = true;
+            gameState.pitchStartTime = performance.now();
+            gameState.pitchSpeed = 0.9 + Math.random() * 0.2; // 0.9 to 1.1 (slight variation)
+
+            // Randomize pitch location (for visual and subtle logic impact)
+            gameState.pitchLocation.x = 0; // Keeping it simple for 2D visualization
+            gameState.pitchLocation.y = 0; // Keeping it simple for 2D visualization
+
+            // 3. Start animation loop
+            if (gameState.animationFrameId) {
+                cancelAnimationFrame(gameState.animationFrameId);
+            }
+            gameState.animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Handles the user's swing input.
+         */
+        function handleSwing() {
+            if (!gameState.isPitching) return;
+
+            const swingTime = performance.now();
+            gameState.isPitching = false;
+            $swingButton.disabled = true;
+            $pitchButton.disabled = false;
+
+            // 1. Calculate ideal time for the pitch to cross the plate
+            const idealTime = gameState.pitchStartTime + PITCH_DURATION_MS * gameState.pitchSpeed;
+
+            // 2. Calculate timing factor
+            const timingFactor = swingTime - idealTime;
+
+            // 3. Check for contact (simplified: always contact if swung, but quality varies)
+            if (Math.abs(timingFactor) <= PERFECT_SWING_WINDOW_MS) {
+                // Contact made (can still be foul or out)
+                handleHit(timingFactor);
+            } else {
+                // Total whiff or way too early/late (Miss)
+                handleBallStrike(true); // Always a strike on a miss
+                postMessage('SWING AND MISS!', 'red');
+            }
+
+            // Stop animation loop
+            if (gameState.animationFrameId) {
+                cancelAnimationFrame(gameState.animationFrameId);
+                gameState.animationFrameId = null;
+            }
+            drawField(); // Redraw static field
+        }
+
+        // --- Canvas Drawing and Animation ---
+
+        /**
+         * Draws the static baseball field elements on the canvas.
+         */
+        function drawField() {
+            $canvas.width = $canvas.clientWidth;
+            $canvas.height = $canvas.clientHeight;
+            const w = $canvas.width;
+            const h = $canvas.height;
+            const plateX = w / 2;
+            const plateY = h * 0.9;
+            const pitcherX = w / 2;
+            const pitcherY = h * 0.1;
+
+            // Background (already done by CSS, but good for context)
+            // ctx.fillStyle = 'var(--pitch-color)';
+            // ctx.fillRect(0, 0, w, h);
+
+            // Pitcher's Mound (simple circle)
+            ctx.beginPath();
+            ctx.arc(pitcherX, pitcherY, 15, 0, 2 * Math.PI);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.stroke();
+
+            // Home Plate (small rectangle)
+            ctx.fillStyle = 'var(--home-color)';
+            ctx.fillRect(plateX - 20, plateY - 10, 40, 20);
+
+            // Strike Zone Representation (Optional, simplified box)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            const zoneW = 100;
+            const zoneH = 150;
+            ctx.strokeRect(plateX - zoneW / 2, plateY - zoneH - 10, zoneW, zoneH);
+            ctx.lineWidth = 1;
+        }
+
+        /**
+         * The main animation loop for the pitch.
+         * @param {number} currentTime - Time provided by requestAnimationFrame.
+         */
+        function gameLoop(currentTime) {
+            if (!gameState.isPitching) {
+                // If pitching is stopped (swing or foul/strike), stop the loop
+                return;
+            }
+
+            const w = $canvas.width;
+            const h = $canvas.height;
+            const plateX = w / 2;
+            const plateY = h * 0.9;
+            const pitcherY = h * 0.1;
+
+            // Calculate progress (0 to 1)
+            let elapsed = currentTime - gameState.pitchStartTime;
+            let progress = elapsed / (PITCH_DURATION_MS * gameState.pitchSpeed);
+
+            // Stop when pitch is complete (no swing occurred)
+            if (progress >= 1.0) {
+                gameState.isPitching = false;
+                $swingButton.disabled = true;
+                $pitchButton.disabled = false;
+                cancelAnimationFrame(gameState.animationFrameId);
+                drawField();
+
+                // If no swing, it's a called strike or ball
+                // Check if the pitch location was inside the strike zone (simple check)
+                const isStrike = Math.random() < 0.5; // 50/50 for simplification
+                handleBallStrike(isStrike);
+                postMessage(isStrike ? 'CALLED STRIKE!' : 'BALL!', isStrike ? 'orange' : 'blue');
+                return;
+            }
+
+            // 1. Clear and redraw static field
+            ctx.clearRect(0, 0, w, h);
+            drawField();
+
+            // 2. Calculate ball position (lerp from pitcherY to plateY)
+            const ballY = pitcherY + (plateY - pitcherY) * progress;
+            const ballX = plateX;
+
+            // 3. Calculate ball size (simulating depth/distance)
+            // Starts small, gets large near the plate
+            const minRadius = 5;
+            const maxRadius = 15;
+            const ballRadius = minRadius + (maxRadius - minRadius) * progress;
+
+            // 4. Draw the ball
+            ctx.beginPath();
+            ctx.arc(ballX, ballY, ballRadius, 0, 2 * Math.PI);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // 5. Continue animation
+            gameState.animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Initializes the game state and UI.
+         */
+        function initGame() {
+            gameState = {
+                homeScore: 0,
+                awayScore: 0,
+                inning: 1,
+                isTopOfInning: true,
+                balls: 0,
+                strikes: 0,
+                outs: 0,
+                runners: [false, false, false],
+                isPitching: false,
+                pitchStartTime: 0,
+                pitchLocation: { x: 0, y: 0 },
+                pitchSpeed: 1,
+                animationFrameId: null,
+                gameOver: false
+            };
+            drawField();
+            updateUI();
+            $pitchButton.textContent = 'PITCH';
+            $swingButton.disabled = true;
+            postMessage('Game Ready! Click PITCH to start.');
+        }
+
+        // --- Event Listeners and Initialisation ---
+
+        // Start the game when the window loads
+        window.onload = function() {
+            initGame();
+            window.addEventListener('resize', drawField); // Redraw field on resize
+        };
+
+        // Allow click anywhere (on mobile) to trigger swing while pitch is active
+        $canvas.addEventListener('click', () => {
+            if (gameState.isPitching) {
+                handleSwing();
+            }
+        });
+
+    </script>
+</body>
+</html>
